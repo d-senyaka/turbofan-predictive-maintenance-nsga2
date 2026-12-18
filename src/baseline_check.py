@@ -26,10 +26,10 @@ for sd in [1, 2, 3, 4, 5]:
     plans["B4 hill-climb from B3 (full sim)"] = hill_climb(sim, wh, ch, ITERS, rng)
     dt = time.time() - t0
     for name, (w, c) in plans.items():
-        w, c = repair(w, c)
+        w, c = repair(w, sim.hours)
         r = sim.evaluate(w, c)
         b = true.evaluate(w, c, use_pen=False)
-        rows.append(dict(fleet=sd, method=name, f1=r["f1"], f2=r["f2"], f1_plus_f2=r["f1"] + r["f2"], f3_hours=r["f3"],
+        rows.append(dict(fleet=sd, method=name, f1=r["f1"], f2=r["f2"], f1_plus_f2=r["f1"] + r["f2"], f3_peak_h=r["f3"], crew_gap_h=r["crew_gap"],
                          exp_fail=r["fail"], exp_down_wk=r["down"], planned=r["planned"],
                          real_fail=b["fail"], real_down_wk=b["down"], real_cost=b["money"]))
     print(f"fleet {sd}: hill-climb {ITERS} iters took {dt:.1f}s ({dt / ITERS * 1000:.2f} ms/eval incl. repair)")
