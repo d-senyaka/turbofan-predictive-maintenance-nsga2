@@ -49,7 +49,7 @@ class MoveMutation(Mutation):
         self.lam = lam
 
     def _do(self, problem, X, **kwargs):
-        rng = np.random.default_rng(int(np.random.randint(2**31 - 1)))     # pymoo seeds numpy's global RNG per run
+        rng = kwargs.get("random_state") or np.random.default_rng()      # pymoo's own seeded generator, so a fixed seed reproduces the run
         X = np.rint(X).astype(int)
         for w in X:
             for _ in range(rng.poisson(self.lam)):
@@ -63,7 +63,7 @@ class WeekSampling(Sampling):
         self.seeded = seeded
 
     def _do(self, problem, n_samples, **kwargs):
-        rng = np.random.default_rng(int(np.random.randint(2**31 - 1)))
+        rng = kwargs.get("random_state") or np.random.default_rng()
         sim, hlp = problem.sim, problem.helper
         pop = []
         if self.seeded:
