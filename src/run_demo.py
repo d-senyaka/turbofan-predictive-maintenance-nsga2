@@ -26,6 +26,7 @@ ap.add_argument("--outputs", default="outputs")
 ap.add_argument("--raw", default="data", help="folder with the NASA C-MAPSS files (only used with --full)")
 ap.add_argument("--full", action="store_true", help="re-run the ML model and scenario generation first")
 ap.add_argument("--peak-cap", type=float, default=None, help="max planned hours allowed in any week (default: no cap, cheapest schedule)")
+ap.add_argument("--max-risk", type=float, default=None, help="reject schedules in which any serviced engine has more than this chance (0-1) of failing before its service week")
 ap.add_argument("--seed", type=int, default=0)
 ap.add_argument("--gens", type=int, default=100)
 a = ap.parse_args()
@@ -58,9 +59,12 @@ print(f"        {nev} schedules evaluated, Pareto set of {len(F)} schedules")
 
 # ---- M6: decision
 cap = a.peak_cap if a.peak_cap is not None else np.inf
-ok = np.flatnonzero(F[:, 2] <= cap + 1e-9)
+weff = np.where(X > 0, X, H + 1)
+risk = (sim.F[None, :, :] < weff[:, None, :]).mean(1)             # (schedules, engines): chance of failing before the planned service
+max_risk = np.where(X > 0, risk, 0.0).max(1)                       # worst risk among the engines that are serviced
+ok = np.flatnonzero((F[:, 2] <= cap + 1e-9) & (max_risk <= (a.max_risk if a.max_risk is not None else np.inf) + 1e-9))
 if len(ok) == 0:
-    sys.exit(f"No schedule in the Pareto set has a peak week of {a.peak_cap} hours or less.")
+    sys.exit("No schedule in the Pareto set satisfies the peak-hours cap and the risk limit together. Relax one of them.")
 best = ok[np.argmin(F[ok, 0] + F[ok, 1])]
 w = X[best]
 crew = assign_crews(w, hours)
@@ -90,6 +94,16 @@ sched = sched[sched.service_week > 0].sort_values(["service_week", "crew"])
 print(f"\n[M6] Roster: {len(sched)} engines serviced, {sim.N - len(sched)} left alone this horizon")
 for wk, g in sched.groupby("service_week"):
     print(f"  week {wk:2d}: " + "; ".join(f"crew {int(c)} -> engine {int(u)} ({int(h)} h)" for u, c, h in zip(g.engine_unit, g.crew, g.job_hours)))
+
+warn_late = [(int(u), round(float(r), 2)) for u, r, ww in zip(units, risk[best], w) if ww > 0 and r > 0.25]
+p_fail = (sim.F <= H).mean(0)
+warn_skip = [(int(u), round(float(q), 2)) for u, q, ww in zip(units, p_fail, w) if ww == 0 and q > 0.5]
+print("\n[M6] Risk check:")
+print(f"  worst chance that a serviced engine fails before its service week: {max_risk[best]:.0%}")
+print("  serviced engines above 25% risk (engine, chance):", warn_late if warn_late else "none")
+print("  engines left alone although they fail within the horizon in over half the scenarios (engine, chance):", warn_skip if warn_skip else "none")
+if warn_late:
+    print("  -> a tight workload cap pushes some risky engines later. Use --max-risk 0.25 to forbid that.")
 
 tag = f"fleet{a.fleet}"
 sched.to_csv(f"{out}/demo_schedule_{tag}.csv", index=False)
